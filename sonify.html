@@ -260,6 +260,14 @@ const app = {
   timer: null,
   lastPhi: 0,
 
+  // The pixel to act on when nothing has moved the mouse yet: the freshly
+  // loaded image's own (0,0) pixel if there is an image, else the flat
+  // mid-gray fallback (there's nothing else to sound with no image loaded).
+  currentPixel() {
+    if (panel.current) return panel.current;
+    return panel.hasImage ? { x: 0, y: 0, ...panel.pixelAt(0, 0) } : DEFAULT_PIXEL;
+  },
+
   applyPixel(pix, ramp) {
     const phi = this.prev ? rgbDistance(this.prev, pix) : 0;
     this.prev = { r: pix.r, g: pix.g, b: pix.b };
@@ -269,8 +277,13 @@ const app = {
   },
 
   updateStatus(pix) {
+    if (!voice.running) {
+      // No phi term while stopped: lastPhi is from an unrelated earlier
+      // pixel pair and would read as a live number that isn't one.
+      $('status').textContent = `(${pix.x}, ${pix.y})  RGB(${pix.r},${pix.g},${pix.b})  — press Play`;
+      return;
+    }
     const base = `(${pix.x}, ${pix.y})  RGB(${pix.r},${pix.g},${pix.b})  φ=${this.lastPhi.toFixed(1)}`;
-    if (!voice.running) { $('status').textContent = `${base}  — press Play`; return; }
     const f = voice.freqs;
     $('status').textContent =
       `${base}  R:${f.r.toFixed(1)}Hz G:${f.g.toFixed(1)}Hz B:${f.b.toFixed(1)}Hz`;
@@ -285,7 +298,7 @@ const app = {
   startTempo() {
     clearInterval(this.timer);
     this.timer = setInterval(() => {
-      if (voice.running) this.applyPixel(panel.current || DEFAULT_PIXEL, 0.01);
+      if (voice.running) this.applyPixel(this.currentPixel(), 0.01);
     }, 60000 / Number($('bpm').value));
   },
 };
@@ -299,15 +312,35 @@ $('load').onclick = () => $('file').click();
 $('file').onchange = (e) => panel.loadFile(e.target.files[0]);
 const stage = $('stage'), drop = $('drop');
 stage.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('show'); });
-stage.addEventListener('dragleave', () => drop.classList.remove('show'));
+stage.addEventListener('dragleave', (e) => {
+  // Moving over the #canvas child fires dragleave on #stage in Chrome; the
+  // continuous dragover re-adds .show, so it self-corrects but strobes.
+  // Ignore a dragleave that's really just entering a child element.
+  if (e.relatedTarget && stage.contains(e.relatedTarget)) return;
+  drop.classList.remove('show');
+});
 stage.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('show'); panel.loadFile(e.dataTransfer.files[0]); });
 
+// Tracks the user's *intent* synchronously, separate from voice.running
+// (which lags behind stop()'s 120ms fade-out await). Without this, a click
+// meant as "play again" during that window reads as another Stop.
+let playIntent = false;
+
 $('play').onclick = async () => {
-  if (voice.running) { await voice.stop(); $('play').textContent = 'Play'; $('play').classList.remove('on'); return; }
-  await voice.start();
+  if (playIntent) {
+    playIntent = false;
+    $('play').textContent = 'Play'; $('play').classList.remove('on');
+    clearInterval(app.timer); app.timer = null;
+    await voice.stop();
+    return;
+  }
+  playIntent = true;
   $('play').textContent = 'Stop'; $('play').classList.add('on');
+  await voice.start();
   app.prev = null;
-  app.applyPixel(panel.current || DEFAULT_PIXEL, 0.01);
+  app.lastPhi = 0;
+  app.applyPixel(app.currentPixel(), 0.01);
+  if (app.mode === 'tempo') app.startTempo();
 };
 
 $('modeGlide').onchange = () => app.setMode('glide');
@@ -316,7 +349,7 @@ $('bpm').oninput = () => { if (app.mode === 'tempo') app.startTempo(); };
 $('wave').onchange = (e) => voice.setParams({ wave: e.target.value });
 $('delayMix').oninput = (e) => voice.setParams({ delayMix: Number(e.target.value) });
 $('volume').oninput = (e) => voice.setParams({ volume: Number(e.target.value) });
-$('basePitch').oninput = (e) => { voice.setParams({ basePitch: Number(e.target.value) }); if (voice.running) app.applyPixel(panel.current || DEFAULT_PIXEL, 0.05); };
+$('basePitch').oninput = (e) => { voice.setParams({ basePitch: Number(e.target.value) }); if (voice.running) app.applyPixel(app.currentPixel(), 0.05); };
 $('phiSens').oninput = (e) => voice.setParams({ phiSens: Number(e.target.value) });
 
 const DEFAULT_IMAGE_LABEL = 'sonify_granular';
