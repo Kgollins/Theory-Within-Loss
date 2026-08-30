@@ -5,7 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sonify — Loss</title>
 <style>
-  /* filled in Task 2 */
+  :root { color-scheme: dark; --bg:#111; --fg:#ddd; --muted:#888; --accent:#e33; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:14px system-ui,sans-serif; }
+  #app { display:grid; grid-template-rows:auto 1fr auto; height:100%; }
+  #bar { display:flex; flex-wrap:wrap; gap:.6rem 1rem; align-items:center; padding:.5rem .8rem; border-bottom:1px solid #222; }
+  #bar label { display:flex; align-items:center; gap:.3rem; color:var(--muted); white-space:nowrap; }
+  #bar input[type=range] { width:90px; }
+  button { background:#222; color:var(--fg); border:1px solid #444; padding:.35rem .8rem; border-radius:4px; cursor:pointer; }
+  button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  #stage { display:flex; align-items:center; justify-content:center; overflow:hidden; position:relative; }
+  #canvas { max-width:100%; max-height:100%; image-rendering:pixelated; cursor:crosshair; }
+  #drop { position:absolute; inset:0; display:none; align-items:center; justify-content:center; font-size:1.4rem; background:rgba(0,0,0,.6); pointer-events:none; }
+  #drop.show { display:flex; }
+  #status { padding:.4rem .8rem; border-top:1px solid #222; font-family:ui-monospace,monospace; color:var(--muted); }
 </style>
 </head>
 <body>
@@ -30,6 +42,110 @@ function canvasToPixel(cx, cy, canvasW, canvasH, imgW, imgH) {
   };
 }
 </script>
-<!-- markup + app script added in Tasks 2–4 -->
+<div id="app">
+  <div id="bar">
+    <button id="load">Load Image</button>
+    <input id="file" type="file" accept="image/*" hidden>
+    <button id="play">Play</button>
+    <label><input type="radio" name="mode" id="modeGlide" checked> Glide</label>
+    <label><input type="radio" name="mode" id="modeTempo"> Tempo</label>
+    <label>Glide <input id="glide" type="range" min="0.02" max="2" step="0.01" value="0.2"></label>
+    <label>BPM <input id="bpm" type="range" min="20" max="240" step="1" value="60"></label>
+    <label>Pitch <input id="basePitch" type="range" min="-12" max="12" step="1" value="0"></label>
+    <label>φ sens <input id="phiSens" type="range" min="0" max="12" step="0.1" value="3"></label>
+    <label>Wave <select id="wave"><option>triangle</option><option>sine</option><option>sawtooth</option></select></label>
+    <label>Delay <input id="delayMix" type="range" min="0" max="1" step="0.01" value="0.3"></label>
+    <label>Vol <input id="volume" type="range" min="0" max="1" step="0.01" value="0.5"></label>
+  </div>
+  <div id="stage">
+    <canvas id="canvas" width="640" height="400"></canvas>
+    <div id="drop">Drop image</div>
+  </div>
+  <div id="status">Load an image, press Play, move the mouse.</div>
+</div>
+<script>
+// ImagePanel — Task 2. DroneVoice + App follow in Tasks 3–4.
+class ImagePanel {
+  constructor(canvasEl, statusEl) {
+    this.canvas = canvasEl;
+    this.ctx = canvasEl.getContext('2d');
+    this.status = statusEl;
+    this.off = document.createElement('canvas');   // native-resolution copy
+    this.data = null;                                // Uint8ClampedArray RGBA
+    this.imgW = 0; this.imgH = 0;
+    this.current = null;
+    this.onMove = () => {};
+    canvasEl.addEventListener('mousemove', (e) => this._move(e));
+    window.addEventListener('resize', () => this.redraw());
+    this._paintGray();
+  }
+
+  get hasImage() { return this.data !== null; }
+
+  _paintGray() {
+    this.ctx.fillStyle = '#808080';
+    this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+  }
+
+  loadFile(file) {
+    // file.type is "" when the browser can't infer a MIME type from the
+    // filename (e.g. an image with no extension) — only reject a *known*
+    // non-image type, don't reject on an unknown one.
+    if (!file || (file.type && !file.type.startsWith('image/'))) {
+      this.status.textContent = 'Not an image file.';
+      return Promise.resolve();
+    }
+    return createImageBitmap(file).then((bmp) => {
+      this.imgW = bmp.width; this.imgH = bmp.height;
+      this.off.width = bmp.width; this.off.height = bmp.height;
+      const octx = this.off.getContext('2d');
+      octx.drawImage(bmp, 0, 0);
+      this.data = octx.getImageData(0, 0, bmp.width, bmp.height).data;
+      this.canvas.width = bmp.width; this.canvas.height = bmp.height; // CSS scales it
+      this.current = null;
+      this.redraw();
+      this.status.textContent = `Loaded ${file.name} (${bmp.width}×${bmp.height})`;
+    });
+  }
+
+  pixelAt(x, y) {
+    if (!this.data) return { r: 128, g: 128, b: 128 };
+    const i = (y * this.imgW + x) * 4;
+    return { r: this.data[i], g: this.data[i + 1], b: this.data[i + 2] };
+  }
+
+  _move(e) {
+    if (!this.data) return;
+    const rect = this.canvas.getBoundingClientRect();
+    const { x, y } = canvasToPixel(e.clientX - rect.left, e.clientY - rect.top,
+                                   rect.width, rect.height, this.imgW, this.imgH);
+    if (this.current && this.current.x === x && this.current.y === y) return;
+    this.current = { x, y, ...this.pixelAt(x, y) };
+    this.redraw();
+    this.onMove(this.current);
+  }
+
+  redraw() {
+    if (!this.data) { this._paintGray(); return; }
+    this.ctx.drawImage(this.off, 0, 0);
+    if (this.current) {
+      this.ctx.fillStyle = '#f00';
+      this.ctx.fillRect(this.current.x - 1, this.current.y - 1, 3, 3); // MATLAB 3×3 marker
+    }
+  }
+}
+
+// Wiring for load button + drag/drop (App in Task 4 will reuse `panel`).
+const panel = new ImagePanel(document.getElementById('canvas'), document.getElementById('status'));
+document.getElementById('load').onclick = () => document.getElementById('file').click();
+document.getElementById('file').onchange = (e) => panel.loadFile(e.target.files[0]);
+const stage = document.getElementById('stage'), drop = document.getElementById('drop');
+stage.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('show'); });
+stage.addEventListener('dragleave', () => drop.classList.remove('show'));
+stage.addEventListener('drop', (e) => {
+  e.preventDefault(); drop.classList.remove('show');
+  panel.loadFile(e.dataTransfer.files[0]);
+});
+</script>
 </body>
 </html>
