@@ -32,8 +32,8 @@ test('canvasToPixel scales and clamps', () => {
 const fs = require('node:fs');
 const path = require('node:path');
 
-test('sonify.html embeds the default image as a well-formed JPEG data URI', () => {
-  const html = fs.readFileSync(path.join(__dirname, '..', 'sonify.html'), 'utf8');
+test('index.html embeds the default image as a well-formed JPEG data URI', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const m = html.match(/<script id="default-image" type="text\/plain">\s*(data:image\/jpeg;base64,[A-Za-z0-9+/=]+)\s*<\/script>/);
   assert.ok(m, 'no <script id="default-image"> block holding a jpeg data URI');
   const b64 = m[1].slice('data:image/jpeg;base64,'.length);

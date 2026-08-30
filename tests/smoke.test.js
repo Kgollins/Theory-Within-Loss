@@ -32,7 +32,7 @@ const CHROME_PATH = findBrowser();
 
 // Appended verbatim (via String.raw, so its \d / \s / \( regex escapes survive as literal
 // backslashes rather than being interpreted as template-literal escape sequences) as an
-// inline <script> just before sonify.html's closing </body>. Runs inside the real page,
+// inline <script> just before index.html's closing </body>. Runs inside the real page,
 // drives it exactly as a person would, and reports one line of JSON via console.log so the
 // node:test side can read it back out of Chrome's --enable-logging=stderr output.
 const PROBE_JS = String.raw`
@@ -122,13 +122,13 @@ const PROBE_JS = String.raw`
 `;
 
 function buildTempHtml() {
-  const htmlPath = path.join(__dirname, '..', 'sonify.html');
+  const htmlPath = path.join(__dirname, '..', 'index.html');
   const html = fs.readFileSync(htmlPath, 'utf8');
-  // lastIndexOf, not replace(): a code comment in sonify.html contains the literal text
+  // lastIndexOf, not replace(): a code comment in index.html contains the literal text
   // "</body>" (describing where the default-image <script> block sits), and a naive
   // string replace corrupts the page by splicing the probe into that comment instead.
   const idx = html.lastIndexOf('</body>');
-  assert.notEqual(idx, -1, 'sonify.html has no </body> tag');
+  assert.notEqual(idx, -1, 'index.html has no </body> tag');
   const withProbe = html.slice(0, idx) + '<script>\n' + PROBE_JS + '\n</script>\n' + html.slice(idx);
   const tmpFile = path.join(os.tmpdir(), `sonify-smoke-${process.pid}-${Date.now()}.html`);
   fs.writeFileSync(tmpFile, withProbe);
@@ -166,7 +166,7 @@ function extractResult(stderr) {
 }
 
 test(
-  'sonify.html end-to-end smoke test in headless Chrome',
+  'index.html end-to-end smoke test in headless Chrome',
   { skip: CHROME_PATH ? false : 'no google-chrome/chromium binary found on PATH', timeout: 120000 },
   async () => {
     const tmpFile = buildTempHtml();

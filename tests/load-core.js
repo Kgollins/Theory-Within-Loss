@@ -3,9 +3,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 module.exports = function loadCore() {
-  const html = fs.readFileSync(path.join(__dirname, '..', 'sonify.html'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const m = html.match(/<script id="core">([\s\S]*?)<\/script>/);
-  if (!m) throw new Error('no <script id="core"> block in sonify.html');
+  if (!m) throw new Error('no <script id="core"> block in index.html');
   const ctx = {};
   vm.createContext(ctx);
   const exports = vm.runInContext(
