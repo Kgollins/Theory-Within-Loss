@@ -6,18 +6,36 @@
 <title>Sonify — Loss</title>
 <style>
   :root { color-scheme: dark; --bg:#111; --fg:#ddd; --muted:#888; --accent:#e33; }
-  html,body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:14px system-ui,sans-serif; }
-  #app { display:grid; grid-template-rows:auto 1fr auto; height:100%; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:14px system-ui,sans-serif; overscroll-behavior:none; }
+  /* 100dvh (with the 100vh/100% fallback chain before it) so Safari's collapsing
+     URL bar can't clip the status line the way a static 100% viewport height would. */
+  #app { display:grid; grid-template-rows:auto 1fr auto; height:100%; height:100vh; height:100dvh; }
   #bar { display:flex; flex-wrap:wrap; gap:.6rem 1rem; align-items:center; padding:.5rem .8rem; border-bottom:1px solid #222; }
   #bar label { display:flex; align-items:center; gap:.3rem; color:var(--muted); white-space:nowrap; }
   #bar input[type=range] { width:90px; }
   button { background:#222; color:var(--fg); border:1px solid #444; padding:.35rem .8rem; border-radius:4px; cursor:pointer; }
   button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  #toggleControls { display:none; }
+  /* display:contents keeps #controls invisible as a box, so its children lay
+     out as direct flex items of #bar exactly as before it existed. */
+  #controls { display:contents; }
   #stage { display:flex; align-items:center; justify-content:center; overflow:hidden; position:relative; }
-  #canvas { max-width:100%; max-height:100%; image-rendering:pixelated; cursor:crosshair; }
+  #canvas {
+    max-width:100%; max-height:100%; image-rendering:pixelated; cursor:crosshair;
+    touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
+  }
   #drop { position:absolute; inset:0; display:none; align-items:center; justify-content:center; font-size:1.4rem; background:rgba(0,0,0,.6); pointer-events:none; }
   #drop.show { display:flex; }
   #status { padding:.4rem .8rem; border-top:1px solid #222; font-family:ui-monospace,monospace; color:var(--muted); }
+
+  @media (max-width: 700px) {
+    #controls { display:none; flex-wrap:wrap; flex-basis:100%; gap:.6rem 1rem; align-items:center; }
+    #controls.open { display:flex; }
+    #toggleControls { display:inline-block; }
+    button, #bar input[type=range] { min-height:44px; }
+    #bar input[type=range] { width:140px; }
+    #status { white-space:normal; word-break:break-word; font-size:12px; }
+  }
 </style>
 </head>
 <body>
@@ -47,15 +65,18 @@ function canvasToPixel(cx, cy, canvasW, canvasH, imgW, imgH) {
     <button id="load">Load Image</button>
     <input id="file" type="file" accept="image/*" hidden>
     <button id="play">Play</button>
-    <label><input type="radio" name="mode" id="modeGlide" checked> Glide</label>
-    <label><input type="radio" name="mode" id="modeTempo"> Tempo</label>
-    <label>Glide <input id="glide" type="range" min="0.02" max="2" step="0.01" value="0.2"></label>
-    <label>BPM <input id="bpm" type="range" min="20" max="240" step="1" value="60"></label>
-    <label>Pitch <input id="basePitch" type="range" min="-12" max="12" step="1" value="0"></label>
-    <label>φ sens <input id="phiSens" type="range" min="0" max="12" step="0.1" value="3"></label>
-    <label>Wave <select id="wave"><option>triangle</option><option>sine</option><option>sawtooth</option></select></label>
-    <label>Delay <input id="delayMix" type="range" min="0" max="1" step="0.01" value="0.3"></label>
-    <label>Vol <input id="volume" type="range" min="0" max="1" step="0.01" value="0.5"></label>
+    <button id="toggleControls" aria-expanded="false" aria-controls="controls">Controls</button>
+    <div id="controls">
+      <label><input type="radio" name="mode" id="modeGlide" checked> Glide</label>
+      <label><input type="radio" name="mode" id="modeTempo"> Tempo</label>
+      <label>Glide <input id="glide" type="range" min="0.02" max="2" step="0.01" value="0.2"></label>
+      <label>BPM <input id="bpm" type="range" min="20" max="240" step="1" value="60"></label>
+      <label>Pitch <input id="basePitch" type="range" min="-12" max="12" step="1" value="0"></label>
+      <label>φ sens <input id="phiSens" type="range" min="0" max="12" step="0.1" value="3"></label>
+      <label>Wave <select id="wave"><option>triangle</option><option>sine</option><option>sawtooth</option></select></label>
+      <label>Delay <input id="delayMix" type="range" min="0" max="1" step="0.01" value="0.3"></label>
+      <label>Vol <input id="volume" type="range" min="0" max="1" step="0.01" value="0.5"></label>
+    </div>
   </div>
   <div id="stage">
     <canvas id="canvas" width="640" height="400"></canvas>
@@ -312,6 +333,11 @@ panel.onMove = (pix) => {
 
 $('load').onclick = () => $('file').click();
 $('file').onchange = (e) => panel.loadFile(e.target.files[0]);
+$('toggleControls').onclick = () => {
+  const controls = $('controls');
+  const open = controls.classList.toggle('open');
+  $('toggleControls').setAttribute('aria-expanded', String(open));
+};
 const stage = $('stage'), drop = $('drop');
 stage.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('show'); });
 stage.addEventListener('dragleave', (e) => {
