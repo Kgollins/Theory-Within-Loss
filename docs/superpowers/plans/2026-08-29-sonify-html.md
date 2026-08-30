@@ -561,3 +561,124 @@ git add README.md && git commit -m "docs: README"
 ```
 
 - [ ] **Step 3: Hand off for listening** — ask the user to open `sonify.html`, load `Images/sonify_granular`, and report on the drone's feel (pitch ranges, φ kick strength, delay amount). Tune constants in `DroneVoice` per feedback.
+
+---
+
+### Task 6: Auto-load the bundled image on startup
+
+**Added after the original plan was written, at the user's request:** the page should come up with `Images/sonify_granular` already loaded, so Play works immediately with no picker step.
+
+**Why a data URI:** a `file://` page cannot `fetch` or `XMLHttpRequest` a sibling file — Chrome treats every `file://` document as an opaque origin and blocks it, with no flag the user would want to launch with. A `data:` URI *is* fetchable from `file://` (verified in headless Chrome: `fetch('data:image/png;base64,…') → blob → createImageBitmap → getImageData` returns correct pixels). Embedding also preserves the plan's Global Constraint that `sonify.html` is one self-contained file with no external resources.
+
+**Cost:** 124,223 raw bytes → 165,632 base64 chars, so `sonify.html` grows to roughly 175 KB. Acceptable for a single-file deliverable; the base64 sits in one clearly-labelled block at the end of the file so it never obstructs reading the code.
+
+**Files:**
+- Modify: `sonify.html` (add the embedded-image block, an `ImagePanel.loadDataURI` method, and the startup call)
+- Modify: `README.md` (note the bundled default image)
+- Test: `tests/core.test.js` (extend — assert the embedded block exists and is a well-formed JPEG data URI)
+
+**Interfaces:**
+- Consumes: `ImagePanel` (Task 2) — specifically the body of `loadFile`'s success path.
+- Produces: `ImagePanel.loadDataURI(uri, label) → Promise<void>`; `DEFAULT_IMAGE_URI` (a page global holding the data URI); `DEFAULT_IMAGE_LABEL = 'sonify_granular'`.
+
+- [ ] **Step 1: Write the failing test**
+
+Append to `tests/core.test.js`:
+```js
+const fs = require('node:fs');
+const path = require('node:path');
+
+test('sonify.html embeds the default image as a well-formed JPEG data URI', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'sonify.html'), 'utf8');
+  const m = html.match(/<script id="default-image" type="text\/plain">\s*(data:image\/jpeg;base64,[A-Za-z0-9+/=]+)\s*<\/script>/);
+  assert.ok(m, 'no <script id="default-image"> block holding a jpeg data URI');
+  const b64 = m[1].slice('data:image/jpeg;base64,'.length);
+  const bytes = Buffer.from(b64, 'base64');
+  assert.equal(bytes[0], 0xff, 'first byte of the decoded image should be 0xFF');
+  assert.equal(bytes[1], 0xd8, 'decoded image should start with the JPEG SOI marker FFD8');
+  assert.equal(bytes.length, fs.statSync(path.join(__dirname, '..', 'Images', 'sonify_granular')).size,
+    'embedded image should decode to exactly the bytes of Images/sonify_granular');
+});
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `node --test`
+Expected: FAIL — "no `<script id="default-image">` block holding a jpeg data URI".
+
+- [ ] **Step 3: Refactor `loadFile` so the decode path is shared**
+
+In `ImagePanel`, extract the existing success body into a private `_useBitmap(bmp, label)` and have both entry points call it. Do not change `loadFile`'s external behaviour — the decode-failure `.catch` scoping from Task 2 must survive intact.
+
+```js
+  _useBitmap(bmp, label) {
+    this.imgW = bmp.width; this.imgH = bmp.height;
+    this.off.width = bmp.width; this.off.height = bmp.height;
+    const octx = this.off.getContext('2d');
+    octx.drawImage(bmp, 0, 0);
+    this.data = octx.getImageData(0, 0, bmp.width, bmp.height).data;
+    this.canvas.width = bmp.width; this.canvas.height = bmp.height; // CSS scales it
+    this.current = null;
+    this.redraw();
+    this.status.textContent = `Loaded ${label} (${bmp.width}×${bmp.height})`;
+  }
+
+  loadDataURI(uri, label) {
+    return fetch(uri)
+      .then((r) => r.blob())
+      .then((blob) => createImageBitmap(blob))
+      .catch(() => { this.status.textContent = 'Bundled image failed to load.'; return null; })
+      .then((bmp) => { if (bmp) this._useBitmap(bmp, label); });
+  }
+```
+
+- [ ] **Step 4: Add the embedded image block**
+
+Generate it rather than pasting by hand:
+```bash
+python3 - <<'PY'
+import base64
+b64 = base64.b64encode(open('Images/sonify_granular','rb').read()).decode()
+html = open('sonify.html').read()
+block = ('<script id="default-image" type="text/plain">data:image/jpeg;base64,'
+         + b64 + '</script>\n')
+marker = '</body>'
+assert marker in html and 'id="default-image"' not in html
+open('sonify.html','w').write(html.replace(marker, block + marker))
+PY
+```
+
+- [ ] **Step 5: Auto-load on startup**
+
+At the end of the second `<script>` block, after the wiring:
+```js
+const DEFAULT_IMAGE_LABEL = 'sonify_granular';
+const defaultImageEl = document.getElementById('default-image');
+if (defaultImageEl) panel.loadDataURI(defaultImageEl.textContent.trim(), DEFAULT_IMAGE_LABEL);
+```
+The Load button and drag-and-drop keep working and simply replace it.
+
+- [ ] **Step 6: Run tests to verify they pass**
+
+Run: `node --test`
+Expected: 4 passing.
+
+- [ ] **Step 7: Verify in the browser**
+
+Navigate to the page with NO file upload and no clicks, then check:
+1. `() => [panel.hasImage, panel.imgW, panel.imgH]` → `[true, 640, 427]`
+2. `() => document.getElementById('status').textContent` → `Loaded sonify_granular (640×427)`
+3. Console messages → no errors.
+4. Screenshot → the photo is visible on load.
+5. Loading a different image afterwards via `#file` still replaces it.
+
+- [ ] **Step 8: Update README**
+
+Add under the run instructions: "The page opens with `Images/sonify_granular` already loaded (embedded in the file as a data URI, so it works from `file://`); Load Image or drag-and-drop replaces it."
+
+- [ ] **Step 9: Commit**
+
+```bash
+git add sonify.html tests/core.test.js README.md
+git commit -m "feat: bundle and auto-load the default image"
+```
