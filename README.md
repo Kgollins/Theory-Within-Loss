@@ -86,6 +86,8 @@ Two modes are provided. **Glide** follows the cursor continuously, so the sound 
 
 Open the page, press **Play**, and move over the image. The bundled photograph is already loaded. Load Image, or a drop onto the canvas, replaces it.
 
+On a phone, press Play, then drag a finger over the image. A touch sounds the pixel under it right away, a drag moves through the image the same way the cursor does on desktop, and lifting the finger holds the last chord and lets it sustain. On a narrow screen the sliders are tucked behind a Controls button next to Play, so the image has the room it needs.
+
 | control | effect |
 |---|---|
 | Glide | time constant of the morph, 0.02 to 2 seconds |

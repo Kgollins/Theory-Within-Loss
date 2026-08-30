@@ -71,13 +71,22 @@ const PROBE_JS = String.raw`
     });
   }
 
-  function moveAt(el, fx, fy) {
+  // index.html tracks pointermove/pointerdown (not mousemove) so mobile touch
+  // input works, so the probe drives it with PointerEvent, isPrimary: true,
+  // exactly as a real mouse or touch pointer would report itself.
+  function pointerAt(el, type, fx, fy) {
     var rect = el.getBoundingClientRect();
     var x = rect.left + rect.width * fx;
     var y = rect.top + rect.height * fy;
-    var ev = new MouseEvent('mousemove', { bubbles: true, cancelable: true, clientX: x, clientY: y });
+    var ev = new PointerEvent(type, {
+      bubbles: true, cancelable: true, clientX: x, clientY: y,
+      pointerId: 1, isPrimary: true, pointerType: 'mouse',
+    });
     el.dispatchEvent(ev);
   }
+
+  function downAt(el, fx, fy) { pointerAt(el, 'pointerdown', fx, fy); }
+  function moveAt(el, fx, fy) { pointerAt(el, 'pointermove', fx, fy); }
 
   var STATUS_RE = /\(\d+, \d+\)\s+RGB\(\d+,\d+,\d+\)\s+φ=[\d.]+\s+R:[\d.]+Hz/;
   var TRIES = 2000, INTERVAL = 20;
@@ -92,12 +101,16 @@ const PROBE_JS = String.raw`
         .then(function () {
           var runningState = voice.ctx.state;
           var canvas = document.getElementById('canvas');
-          moveAt(canvas, 0.05, 0.05);
+          // pointerdown (a tap) should sound a pixel immediately, with no
+          // pointermove needed first — this is the mobile input path.
+          downAt(canvas, 0.05, 0.05);
           return waitFor(function () {
             return STATUS_RE.test(document.getElementById('status').textContent);
           }, TRIES, INTERVAL).then(function () {
             var statusText = document.getElementById('status').textContent;
             var freqsBefore = { r: voice.freqs.r, g: voice.freqs.g, b: voice.freqs.b };
+            // Then a pointermove (a drag) to a differently-coloured pixel
+            // should retune the voice, same as the old mousemove path did.
             moveAt(canvas, 0.9, 0.8);
             return waitFor(function () {
               var f = voice.freqs;
