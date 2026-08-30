@@ -154,7 +154,12 @@ class DroneVoice {
   _build() {
     const c = this.ctx;
     this.master = c.createGain(); this.master.gain.value = 0;
-    this.master.connect(c.destination);
+    // limiter guards against the summed oscillators + feedback delay clipping
+    // the +/-1.0 destination ceiling (e.g. volume=1, wave='sawtooth').
+    this.limiter = c.createDynamicsCompressor();
+    this.limiter.threshold.value = -6; this.limiter.knee.value = 0;
+    this.limiter.ratio.value = 20; this.limiter.attack.value = 0.003; this.limiter.release.value = 0.25;
+    this.master.connect(this.limiter); this.limiter.connect(c.destination);
     // feedback delay for the tape-loop feel
     this.delay = c.createDelay(2.0); this.delay.delayTime.value = 0.45;
     this.fb = c.createGain(); this.fb.gain.value = 0.5;
@@ -175,6 +180,7 @@ class DroneVoice {
   }
 
   async start() {
+    this.gen = (this.gen || 0) + 1;
     if (!this.ctx) { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); this._build(); }
     await this.ctx.resume();
     this.master.gain.cancelScheduledValues(this.ctx.currentTime);
@@ -184,8 +190,10 @@ class DroneVoice {
 
   async stop() {
     if (!this.ctx) return;
+    const gen = (this.gen = (this.gen || 0) + 1);
     this.master.gain.setTargetAtTime(0, this.ctx.currentTime, 0.02);
     await new Promise((r) => setTimeout(r, 120));
+    if (gen !== this.gen) return;   // a start() superseded this stop()
     await this.ctx.suspend();
     this.running = false;
   }
