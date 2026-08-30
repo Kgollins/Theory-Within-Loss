@@ -26,3 +26,18 @@ test('canvasToPixel scales and clamps', () => {
   assert.deepEqual(canvasToPixel(319.9, 199.9, 320, 200, 640, 400), { x: 639, y: 399 });
   assert.deepEqual(canvasToPixel(-5, 999, 320, 200, 640, 400), { x: 0, y: 399 });
 });
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+test('sonify.html embeds the default image as a well-formed JPEG data URI', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'sonify.html'), 'utf8');
+  const m = html.match(/<script id="default-image" type="text\/plain">\s*(data:image\/jpeg;base64,[A-Za-z0-9+/=]+)\s*<\/script>/);
+  assert.ok(m, 'no <script id="default-image"> block holding a jpeg data URI');
+  const b64 = m[1].slice('data:image/jpeg;base64,'.length);
+  const bytes = Buffer.from(b64, 'base64');
+  assert.equal(bytes[0], 0xff, 'first byte of the decoded image should be 0xFF');
+  assert.equal(bytes[1], 0xd8, 'decoded image should start with the JPEG SOI marker FFD8');
+  assert.equal(bytes.length, fs.statSync(path.join(__dirname, '..', 'Images', 'sonify_granular')).size,
+    'embedded image should decode to exactly the bytes of Images/sonify_granular');
+});
