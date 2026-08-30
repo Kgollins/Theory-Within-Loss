@@ -7,6 +7,8 @@ test('rgbDistance matches the theory doc example', () => {
   const d = rgbDistance({ r: 255, g: 0, b: 0 }, { r: 203, g: 51, b: 126 });
   assert.ok(Math.abs(d - 145.5) < 0.1, `got ${d}`);
   assert.equal(rgbDistance({ r: 9, g: 9, b: 9 }, { r: 9, g: 9, b: 9 }), 0);
+  const dMax = rgbDistance({ r: 0, g: 0, b: 0 }, { r: 255, g: 255, b: 255 });
+  assert.ok(Math.abs(dMax - Math.sqrt(3 * 255 * 255)) < 1e-9, `got ${dMax}`); // black vs white, upper end of range
 });
 
 test('valueToFreq is exponential between lo and hi and clamps', () => {
