@@ -191,11 +191,14 @@ class ImagePanel {
     if (this.current) {
       // Marker is drawn in image-pixel units, but the canvas can be CSS-scaled
       // smaller than native (see #canvas { max-width:100% }). Keep it exactly
-      // 3x3 image pixels at 1:1 or larger; only grow it when displayed smaller
-      // than native, so its on-screen size stays around 3 CSS pixels.
+      // base x base image pixels at 1:1 or larger; only grow it when displayed
+      // smaller than native, so its on-screen size stays around base CSS pixels.
+      // base is 3 (the MATLAB original) on a fine pointer, bumped to 10 on a
+      // coarse (touch) one, where a 3px dot would be invisible under the finger.
       const rect = this.canvas.getBoundingClientRect();
       const scale = rect.width ? rect.width / this.canvas.width : 1;
-      const size = Math.max(3, 3 / scale);
+      const base = window.matchMedia('(pointer: coarse)').matches ? 10 : 3;
+      const size = Math.max(base, base / scale);
       const cx = this.current.x + 0.5, cy = this.current.y + 0.5; // MATLAB 3×3 marker, centred
       this.ctx.fillStyle = '#f00';
       this.ctx.fillRect(cx - size / 2, cy - size / 2, size, size);
