@@ -15,13 +15,14 @@ module.exports = function loadCore() {
   // Objects/arrays crossing the vm boundary carry the sandbox realm's own
   // Object/Array prototypes, so assert.deepEqual (== deepStrictEqual under
   // node:assert/strict, which checks prototype identity) fails even when
-  // the values match. Rehydrate plain-data results into host-realm values
-  // via a JSON round-trip; everything these functions produce (numbers,
-  // and plain {x,y}/[lo,hi] shapes) survives that round-trip losslessly.
+  // the values match. Rehydrate the object-returning results (CHANNEL_RANGES,
+  // canvasToPixel's {x,y}) into host-realm values via a JSON round-trip;
+  // rgbDistance and valueToFreq return plain numbers, which need no such
+  // rehydration and can be returned directly.
   return {
     CHANNEL_RANGES: JSON.parse(JSON.stringify(exports.CHANNEL_RANGES)),
-    rgbDistance: (a, b) => exports.rgbDistance(a, b),
-    valueToFreq: (v, lo, hi) => exports.valueToFreq(v, lo, hi),
+    rgbDistance: exports.rgbDistance,
+    valueToFreq: exports.valueToFreq,
     canvasToPixel: (...args) => JSON.parse(JSON.stringify(exports.canvasToPixel(...args))),
   };
 };

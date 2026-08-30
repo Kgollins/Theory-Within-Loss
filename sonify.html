@@ -64,7 +64,8 @@ function canvasToPixel(cx, cy, canvasW, canvasH, imgW, imgH) {
   <div id="status">Load an image, press Play, move the mouse.</div>
 </div>
 <script>
-// ImagePanel — Task 2. DroneVoice + App follow in Tasks 3–4.
+// ImagePanel: owns the canvas, the offscreen native-resolution pixel buffer,
+// and the red cursor marker.
 class ImagePanel {
   constructor(canvasEl, statusEl) {
     this.canvas = canvasEl;
@@ -109,7 +110,7 @@ class ImagePanel {
   _useBitmap(bmp, label) {
     this.imgW = bmp.width; this.imgH = bmp.height;
     this.off.width = bmp.width; this.off.height = bmp.height;
-    const octx = this.off.getContext('2d');
+    const octx = this.off.getContext('2d', { willReadFrequently: true });
     octx.drawImage(bmp, 0, 0);
     this.data = octx.getImageData(0, 0, bmp.width, bmp.height).data;
     this.canvas.width = bmp.width; this.canvas.height = bmp.height; // CSS scales it
@@ -162,7 +163,8 @@ class ImagePanel {
   }
 }
 
-// DroneVoice — Task 3. Three-oscillator Web Audio drone; App (Task 4) wires it to ImagePanel.
+// DroneVoice: three-oscillator (R/G/B) Web Audio drone, retuned from the
+// pixel under the cursor and given a transient pitch kick from phi.
 class DroneVoice {
   constructor() {
     this.ctx = null;
