@@ -95,19 +95,23 @@ class ImagePanel {
       this.status.textContent = 'Not an image file.';
       return Promise.resolve();
     }
-    return createImageBitmap(file).then((bmp) => {
-      this.imgW = bmp.width; this.imgH = bmp.height;
-      this.off.width = bmp.width; this.off.height = bmp.height;
-      const octx = this.off.getContext('2d');
-      octx.drawImage(bmp, 0, 0);
-      this.data = octx.getImageData(0, 0, bmp.width, bmp.height).data;
-      this.canvas.width = bmp.width; this.canvas.height = bmp.height; // CSS scales it
-      this.current = null;
-      this.redraw();
-      this.status.textContent = `Loaded ${file.name} (${bmp.width}×${bmp.height})`;
-    }).catch(() => {
-      this.status.textContent = 'Not an image file.';
-    });
+    return createImageBitmap(file)
+      .catch(() => {
+        this.status.textContent = 'Not an image file.';
+        return null;
+      })
+      .then((bmp) => {
+        if (!bmp) return;
+        this.imgW = bmp.width; this.imgH = bmp.height;
+        this.off.width = bmp.width; this.off.height = bmp.height;
+        const octx = this.off.getContext('2d');
+        octx.drawImage(bmp, 0, 0);
+        this.data = octx.getImageData(0, 0, bmp.width, bmp.height).data;
+        this.canvas.width = bmp.width; this.canvas.height = bmp.height; // CSS scales it
+        this.current = null;
+        this.redraw();
+        this.status.textContent = `Loaded ${file.name} (${bmp.width}×${bmp.height})`;
+      });
   }
 
   pixelAt(x, y) {
