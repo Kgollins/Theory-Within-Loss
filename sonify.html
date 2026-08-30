@@ -228,17 +228,73 @@ class DroneVoice {
   }
 }
 
-// Wiring for load button + drag/drop (App in Task 4 will reuse `panel`).
-const panel = new ImagePanel(document.getElementById('canvas'), document.getElementById('status'));
-document.getElementById('load').onclick = () => document.getElementById('file').click();
-document.getElementById('file').onchange = (e) => panel.loadFile(e.target.files[0]);
-const stage = document.getElementById('stage'), drop = document.getElementById('drop');
+const $ = (id) => document.getElementById(id);
+const panel = new ImagePanel($('canvas'), $('status'));
+const voice = new DroneVoice();
+
+const app = {
+  mode: 'glide',
+  prev: null,          // previous {r,g,b} for φ
+  timer: null,
+  lastPhi: 0,
+
+  applyPixel(pix, ramp) {
+    const phi = this.prev ? rgbDistance(this.prev, pix) : 0;
+    this.prev = { r: pix.r, g: pix.g, b: pix.b };
+    this.lastPhi = phi;
+    voice.setPixel(pix, phi, ramp);
+    this.updateStatus(pix);
+  },
+
+  updateStatus(pix) {
+    const f = voice.freqs;
+    $('status').textContent =
+      `(${pix.x}, ${pix.y})  RGB(${pix.r},${pix.g},${pix.b})  φ=${this.lastPhi.toFixed(1)}` +
+      `  R:${f.r.toFixed(1)}Hz G:${f.g.toFixed(1)}Hz B:${f.b.toFixed(1)}Hz`;
+  },
+
+  setMode(mode) {
+    this.mode = mode;
+    clearInterval(this.timer); this.timer = null;
+    if (mode === 'tempo') this.startTempo();
+  },
+
+  startTempo() {
+    clearInterval(this.timer);
+    this.timer = setInterval(() => {
+      if (panel.current && voice.running) this.applyPixel(panel.current, 0.01);
+    }, 60000 / Number($('bpm').value));
+  },
+};
+
+panel.onMove = (pix) => {
+  if (app.mode === 'glide' && voice.running) app.applyPixel(pix, Number($('glide').value));
+  else app.updateStatus(pix);
+};
+
+$('load').onclick = () => $('file').click();
+$('file').onchange = (e) => panel.loadFile(e.target.files[0]);
+const stage = $('stage'), drop = $('drop');
 stage.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('show'); });
 stage.addEventListener('dragleave', () => drop.classList.remove('show'));
-stage.addEventListener('drop', (e) => {
-  e.preventDefault(); drop.classList.remove('show');
-  panel.loadFile(e.dataTransfer.files[0]);
-});
+stage.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('show'); panel.loadFile(e.dataTransfer.files[0]); });
+
+$('play').onclick = async () => {
+  if (voice.running) { await voice.stop(); $('play').textContent = 'Play'; $('play').classList.remove('on'); return; }
+  await voice.start();
+  $('play').textContent = 'Stop'; $('play').classList.add('on');
+  app.prev = null;
+  app.applyPixel(panel.current || { x: 0, y: 0, r: 128, g: 128, b: 128 }, 0.01);
+};
+
+$('modeGlide').onchange = () => app.setMode('glide');
+$('modeTempo').onchange = () => app.setMode('tempo');
+$('bpm').oninput = () => { if (app.mode === 'tempo') app.startTempo(); };
+$('wave').onchange = (e) => voice.setParams({ wave: e.target.value });
+$('delayMix').oninput = (e) => voice.setParams({ delayMix: Number(e.target.value) });
+$('volume').oninput = (e) => voice.setParams({ volume: Number(e.target.value) });
+$('basePitch').oninput = (e) => { voice.setParams({ basePitch: Number(e.target.value) }); if (panel.current) app.applyPixel(panel.current, 0.05); };
+$('phiSens').oninput = (e) => voice.setParams({ phiSens: Number(e.target.value) });
 </script>
 </body>
 </html>
