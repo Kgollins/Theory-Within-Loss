@@ -231,6 +231,7 @@ class DroneVoice {
 const $ = (id) => document.getElementById(id);
 const panel = new ImagePanel($('canvas'), $('status'));
 const voice = new DroneVoice();
+const DEFAULT_PIXEL = { x: 0, y: 0, r: 128, g: 128, b: 128 };
 
 const app = {
   mode: 'glide',
@@ -247,10 +248,11 @@ const app = {
   },
 
   updateStatus(pix) {
+    const base = `(${pix.x}, ${pix.y})  RGB(${pix.r},${pix.g},${pix.b})  φ=${this.lastPhi.toFixed(1)}`;
+    if (!voice.running) { $('status').textContent = `${base}  — press Play`; return; }
     const f = voice.freqs;
     $('status').textContent =
-      `(${pix.x}, ${pix.y})  RGB(${pix.r},${pix.g},${pix.b})  φ=${this.lastPhi.toFixed(1)}` +
-      `  R:${f.r.toFixed(1)}Hz G:${f.g.toFixed(1)}Hz B:${f.b.toFixed(1)}Hz`;
+      `${base}  R:${f.r.toFixed(1)}Hz G:${f.g.toFixed(1)}Hz B:${f.b.toFixed(1)}Hz`;
   },
 
   setMode(mode) {
@@ -262,7 +264,7 @@ const app = {
   startTempo() {
     clearInterval(this.timer);
     this.timer = setInterval(() => {
-      if (panel.current && voice.running) this.applyPixel(panel.current, 0.01);
+      if (voice.running) this.applyPixel(panel.current || DEFAULT_PIXEL, 0.01);
     }, 60000 / Number($('bpm').value));
   },
 };
@@ -284,7 +286,7 @@ $('play').onclick = async () => {
   await voice.start();
   $('play').textContent = 'Stop'; $('play').classList.add('on');
   app.prev = null;
-  app.applyPixel(panel.current || { x: 0, y: 0, r: 128, g: 128, b: 128 }, 0.01);
+  app.applyPixel(panel.current || DEFAULT_PIXEL, 0.01);
 };
 
 $('modeGlide').onchange = () => app.setMode('glide');
@@ -293,7 +295,7 @@ $('bpm').oninput = () => { if (app.mode === 'tempo') app.startTempo(); };
 $('wave').onchange = (e) => voice.setParams({ wave: e.target.value });
 $('delayMix').oninput = (e) => voice.setParams({ delayMix: Number(e.target.value) });
 $('volume').oninput = (e) => voice.setParams({ volume: Number(e.target.value) });
-$('basePitch').oninput = (e) => { voice.setParams({ basePitch: Number(e.target.value) }); if (panel.current) app.applyPixel(panel.current, 0.05); };
+$('basePitch').oninput = (e) => { voice.setParams({ basePitch: Number(e.target.value) }); if (voice.running) app.applyPixel(panel.current || DEFAULT_PIXEL, 0.05); };
 $('phiSens').oninput = (e) => voice.setParams({ phiSens: Number(e.target.value) });
 </script>
 </body>
