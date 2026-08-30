@@ -105,6 +105,8 @@ class ImagePanel {
       this.current = null;
       this.redraw();
       this.status.textContent = `Loaded ${file.name} (${bmp.width}×${bmp.height})`;
+    }).catch(() => {
+      this.status.textContent = 'Not an image file.';
     });
   }
 
